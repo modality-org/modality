@@ -9,10 +9,12 @@ This example demonstrates how to synchronize miner blocks between Modality netwo
 
 ## Prerequisites
 
-1. Build the `modality` CLI:
+1. Build the `modal` CLI:
    ```bash
    cd ../../../rust
-   cargo build --package modality --release
+   cargo build --package modal --release
+   export PATH="$PWD/target/release:$PATH"
+   cd ../tests/network/04-sync-miner-blocks
    ```
 
 2. Node1 will automatically be set up with 3 epochs of test blocks (120 blocks) when you first run it.
@@ -124,9 +126,9 @@ Syncs blocks with indices 10 through 20 (inclusive).
 Syncs all canonical (non-orphaned) blocks:
 
 ```bash
-modality net mining sync \
+modal net mining sync \
   --config ./configs/node2.json \
-  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW... \
+  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW9pte76rpnggcLYkFaawuTEs5DC5axHkg3cK3cewGxxHd \
   --mode all \
   --persist
 ```
@@ -136,9 +138,9 @@ modality net mining sync \
 Syncs all blocks from a specific epoch (useful for epoch-based verification):
 
 ```bash
-modality net mining sync \
+modal net mining sync \
   --config ./configs/node2.json \
-  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW... \
+  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW9pte76rpnggcLYkFaawuTEs5DC5axHkg3cK3cewGxxHd \
   --mode epoch \
   --epoch 2 \
   --persist
@@ -149,9 +151,9 @@ modality net mining sync \
 Syncs blocks in a specific index range (useful for incremental sync):
 
 ```bash
-modality net mining sync \
+modal net mining sync \
   --config ./configs/node2.json \
-  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW... \
+  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW9pte76rpnggcLYkFaawuTEs5DC5axHkg3cK3cewGxxHd \
   --mode range \
   --from-index 100 \
   --to-index 200 \
@@ -172,9 +174,9 @@ Saves blocks to node2's datastore. Blocks are:
 Omit `--persist` to just view blocks without saving:
 
 ```bash
-modality net mining sync \
+modal net mining sync \
   --config ./configs/node2.json \
-  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW... \
+  --target /ip4/127.0.0.1/tcp/10201/ws/p2p/12D3KooW9pte76rpnggcLYkFaawuTEs5DC5axHkg3cK3cewGxxHd \
   --format json
 ```
 
@@ -233,10 +235,10 @@ done
 ./07-inspect-storage.sh
 
 # Detailed view
-modality net storage --config ./configs/node1.json --detailed --limit 20
+modal net storage --config ./configs/node1.json --detailed --limit 20
 
 # Filter by epoch
-modality net storage --config ./configs/node1.json --epoch 1
+modal net storage --config ./configs/node1.json --epoch 1
 ```
 
 ## Verification
@@ -246,7 +248,7 @@ After syncing, verify blocks were persisted to node2:
 ### 1. Inspect with Storage Command
 
 ```bash
-modality net storage --config ./configs/node2.json
+modal net storage --config ./configs/node2.json
 ```
 
 This shows:
@@ -301,7 +303,7 @@ Output should show "Blocks persisted: 0" and "Skipped: 120"
 │  (Source)       │                    │  (Destination)  │
 │                 │                    │                 │
 │  Datastore:     │                    │  Datastore:     │
-│  [45 blocks]    │◄───── Sync ────────│  [Empty]        │
+│  [120 blocks]   │◄───── Sync ────────│  [Empty]        │
 │                 │       Request      │                 │
 │                 │                    │                 │
 │  Port: 10201    │──── Response ─────►│  Port: 10202    │
@@ -316,8 +318,6 @@ Output should show "Blocks persisted: 0" and "Skipped: 120"
 
 - [CLI Mining Sync](../../../rust/modality/docs/CLI_MINING_SYNC.md) - Complete sync CLI reference
 - [CLI Storage Inspection](../../../rust/modality/docs/CLI_STORAGE.md) - Storage inspection CLI reference
-- [Miner Block Sync Protocol](../../../rust/modality-network-node/docs/MINER_BLOCK_SYNC.md) - Protocol specification
-- [Sync Blocks Action](../../../rust/modality-network-node/docs/SYNC_BLOCKS_ACTION.md) - Programmatic API
 
 ## Notes
 
