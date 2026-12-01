@@ -55,16 +55,37 @@ waiting `SEND`: amount, asset, sender, and the `SEND` commit and index. Both
 read the remote node's `/contract/account`, so a send counts once it is
 sequenced there.
 
-## Receive
+## Receive a payment
+
+Create a wallet, then give its address to the sender. The address is the key's
+id; the sender can pay it even before the wallet's genesis is on the network.
+Keep `./alice-wallet/owner.mod_passfile` private.
 
 ```bash
-modal wallet recv
+modal wallet create --dir ./alice-wallet
+modal wallet address --dir ./alice-wallet
 ```
 
-Makes one `RECV` for each waiting `SEND`, signed by your key, then pushes
-every commit the remote has not taken (the genesis included, the first
-time). A send this copy already receives is skipped, so running `recv` again
-before the network sequences the first batch does not receive twice.
+After a funded sender has sent MOD to that address and the network has
+sequenced the `SEND`, inspect and claim it:
+
+```bash
+modal wallet incoming --dir ./alice-wallet
+modal wallet recv --dir ./alice-wallet
+modal wallet balance --dir ./alice-wallet
+```
+
+`incoming` lists sequenced sends waiting for a `RECV`; it can be empty while a
+new `SEND` is still being sequenced. `recv` makes one signed `RECV` per waiting
+send and pushes every commit the remote has not taken (including the wallet's
+genesis on the first push). A pushed `RECV` is not yet spendable: check
+`balance` again after the network sequences it. A send this copy already
+receives is skipped, so running `recv` again before the first batch is
+sequenced does not receive twice.
+
+For mined MOD, create the wallet with your **node's key** instead of a new key,
+then use the same `incoming` → `recv` → `balance` sequence after the network
+mints the reward. See [Join the public testnet](join-testnet.md#take-your-mod).
 
 ## Send
 
