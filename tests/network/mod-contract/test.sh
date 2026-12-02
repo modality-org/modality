@@ -42,6 +42,11 @@ check() {
     fi
 }
 
+log_lacks_commit() {
+    local event="$1" commit_id="$2"
+    ! grep -Fq "$event $commit_id" "$SEQUENCER_LOG"
+}
+
 for who in foundation mallory; do
     assert_success "modal id create --path $PASSFILES/$who.mod_passfile" "Should create $who's passfile"
 done
@@ -283,13 +288,15 @@ settle_mints() {
     # mint pays this node's id; wait until no new mint lands for ten seconds.
     local prev=-1 now
     for _ in $(seq 1 30); do
-        now=$(mod_status 'm["incoming_sends"]')
-        [ "$now" = "$prev" ] && return
-        prev=$now
+        if now=$(mod_status 'm["incoming_sends"]' 2>/dev/null); then
+            [ "$now" = "$prev" ] && return
+            prev=$now
+        fi
         sleep 10
     done
+    return 1
 }
-settle_mints
+assert_success "settle_mints" "The MOD status settles after the sequencer restart"
 PULLED_HEAD=$(cat "$COPY/.contract/HEAD")
 modal contract commit --theory v2 --dir "$COPY" --method invoke --path "$PROGRAM" \
     --value "{\"args\":{\"op\":\"mint\",\"blocks\":[$HEADER]}}" \
@@ -299,7 +306,7 @@ check "Locally, a mint of the next mined block passes the rules" \
     bash -c "[ '$MINT' != '$PULLED_HEAD' ] && [ \"\$(cat '$COPY/state/emission/next_index.num')\" -eq $((NEXT + 1)) ]"
 check "A mint pushed by a client is refused" bash -c "! modal contract push --dir '$COPY' --remote '$REMOTE' --remote-name origin --output json >> '$CURRENT_LOG' 2>&1"
 check "The refusal names the MOD contract" grep -q "is the network's MOD contract; only the network writes it" "$CURRENT_LOG"
-check "The mint is not sequenced" bash -c "! grep -q 'Sequenced commit $MINT' '$SEQUENCER_LOG'"
+check "The mint is not sequenced" log_lacks_commit "Sequenced commit" "$MINT"
 TESTS_RUN=$((TESTS_RUN + 1))
 if modal contract commit --theory v2 --dir "$COPY" --method invoke --path "$PROGRAM" \
     --value "{\"args\":{\"op\":\"mint\",\"blocks\":[$HEADER]}}" \
@@ -318,7 +325,7 @@ MINT0=$(grep -oE "MOD contract $MINED_ID: minted epoch 0 \([0-9]+ blocks\) in co
 PAYOUT="./tmp/payout"
 modal contract create --dir "$PAYOUT" --key "$NODE_DIR/node.modal_passfile" --output json >> "$CURRENT_LOG"
 check "The payout contract's id is the nominee's" \
-    test "$(modal contract id --dir "$PAYOUT")" = "$(python3 -c "import json; print(json.load(open('$NODE_DIR/node.modal_passfile'))['id'])")"
+    test "$(modal contract id --dir "$PAYOUT")" = "$(modal id get --path "$NODE_DIR/node.modal_passfile")"
 modal contract commit --dir "$PAYOUT" --method recv --send-commit-id "$MINT0" --send-index 0 \
     --asset-id MOD --asset-contract "$MINED_ID" --amount $((50 * UNIT)) --output json >> "$CURRENT_LOG"
 PAYOUT_RECV=$(cat "$PAYOUT/.contract/HEAD")
@@ -331,7 +338,7 @@ PAYOUT_LIE=$(cat ./tmp/payout-lie/.contract/HEAD)
 push ./tmp/payout-lie
 expect_log "Failed to process sequenced commit $PAYOUT_LIE.*has amount $((50 * UNIT)), not $((60 * UNIT))" \
     "A RECV that overstates block 2's subsidy is refused, naming the amount"
-check "Block 1's RECV was applied" bash -c "! grep -q 'Failed to process sequenced commit $PAYOUT_RECV' '$SEQUENCER_LOG'"
+check "Block 1's RECV was applied" log_lacks_commit "Failed to process sequenced commit" "$PAYOUT_RECV"
 
 echo ""
 echo "Vesting by MOD height: the payout locks its MOD until the chain is paid past a height..."
@@ -400,7 +407,7 @@ VESTED=$(cat "$PAYOUT/.contract/HEAD")
 check "At the height, the owner's SEND passes the rules" test "$VESTED" != "$REPOSTED"
 push "$PAYOUT"
 expect_log "Sequenced commit $VESTED" "The network sequences the vested SEND" 300
-check "The vested SEND is applied" bash -c "! grep -q 'Failed to process sequenced commit $VESTED' '$SEQUENCER_LOG'"
+check "The vested SEND is applied" log_lacks_commit "Failed to process sequenced commit" "$VESTED"
 
 lock ./tmp/payout-far $((HEIGHT + 1000))
 modal contract repost "$MINED_ID" /emission/next_index.num --from-dir "$VIEW" --dir ./tmp/payout-far >> "$CURRENT_LOG" 2>&1

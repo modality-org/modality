@@ -987,7 +987,9 @@ impl ContractProcessor {
 
         let send = Self::find_send(&ds, &send_commit_data, send_index).await?;
 
-        if send.to_contract != contract_id {
+        if modality_common::peer_id::key_form(&send.to_contract)
+            != modality_common::peer_id::key_form(contract_id)
+        {
             anyhow::bail!(
                 "RECV rejected: contract {} is not the intended recipient. SEND was to {}",
                 contract_id,
