@@ -537,7 +537,9 @@ impl HubHandler {
         })?;
 
         // Check this RECV is for the correct recipient
-        if info.to_contract != contract_id {
+        if modality_common::peer_id::key_form(&info.to_contract)
+            != modality_common::peer_id::key_form(contract_id)
+        {
             return Err(RpcError::Custom {
                 code: -32031,
                 message: format!(

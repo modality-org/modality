@@ -146,19 +146,24 @@ pub async fn mod_holdings(mgr: &DatastoreManager, address: &str) -> ModHoldings 
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
     };
-    let held = AssetBalance::find_one_multi(
-        mgr,
-        key(&[
-            ("contract_id", &mod_id),
-            ("asset_id", "MOD"),
-            ("owner_contract_id", address),
-        ]),
-    )
-    .await
-    .ok()
-    .flatten()
-    .map(|b| b.balance)
-    .unwrap_or(0);
+    // Miner nominations use base58 peer IDs; wallet balances use contract IDs
+    // in Modality form. Look up the same key under either spelling.
+    let mut held = 0;
+    for owner in modality_common::peer_id::id_spellings(address) {
+        if let Ok(Some(balance)) = AssetBalance::find_one_multi(
+            mgr,
+            key(&[
+                ("contract_id", &mod_id),
+                ("asset_id", "MOD"),
+                ("owner_contract_id", &owner),
+            ]),
+        )
+        .await
+        {
+            held = balance.balance;
+            break;
+        }
+    }
     let decimals =
         ContractAsset::find_one_multi(mgr, key(&[("contract_id", &mod_id), ("asset_id", "MOD")]))
             .await
@@ -930,10 +935,11 @@ mod tests {
         .save_to_final(&mgr)
         .await
         .unwrap();
+        let miner_peer = "12D3KooW9pte76rpnggcLYkFaawuTEs5DC5axHkg3cK3cewGxxHd";
         AssetBalance {
             contract_id: "modc".into(),
             asset_id: "MOD".into(),
-            owner_contract_id: "node".into(),
+            owner_contract_id: modality_common::peer_id::id_value(miner_peer),
             balance: 5_000_000_000,
         }
         .save_to_final(&mgr)
@@ -947,7 +953,7 @@ mod tests {
                 send_index: index,
                 from_contract: "modc".into(),
                 asset_id: asset_id.into(),
-                to_contract: "node".into(),
+                to_contract: miner_peer.into(),
                 amount: 2_500_000_000,
                 asset_contract: asset_contract.into(),
                 memo: None,
@@ -956,7 +962,7 @@ mod tests {
             .await
             .unwrap();
         }
-        let held = mod_holdings(&mgr, "node").await;
+        let held = mod_holdings(&mgr, miner_peer).await;
         assert_eq!(held.source, "contract");
         assert_eq!(held.held_display(), "50");
         assert_eq!(
