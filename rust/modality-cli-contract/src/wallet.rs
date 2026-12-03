@@ -150,6 +150,17 @@ fn wallet_dir(dir: &Option<PathBuf>) -> Result<PathBuf> {
     }
 }
 
+/// A copyable receive command for the wallet selected by this invocation.
+fn recv_hint(dir: Option<&Path>) -> String {
+    match dir {
+        Some(dir) => {
+            let quoted = dir.to_string_lossy().replace('\'', "'\\''");
+            format!("modal wallet recv --dir '{quoted}'")
+        }
+        None => "modal wallet recv".to_string(),
+    }
+}
+
 fn default_remote() -> Result<String> {
     modality_networks::networks::testnet()
         .bootstrappers
@@ -482,7 +493,10 @@ async fn create(opts: &CreateOpts) -> Result<()> {
         println!("   Key: {}", key.display());
         println!("   Remote: {remote}");
         println!();
-        println!("Share the address to be paid. Then: modal wallet recv");
+        println!(
+            "Share the address to be paid. Then: {}",
+            recv_hint(opts.dir.as_deref())
+        );
     }
     Ok(())
 }
@@ -531,8 +545,9 @@ async fn balance(opts: &WalletOpts) -> Result<()> {
     if !account.incoming.is_empty() {
         println!();
         println!(
-            "{} send(s) wait to be received: modal wallet recv",
-            account.incoming.len()
+            "{} send(s) wait to be received: {}",
+            account.incoming.len(),
+            recv_hint(opts.dir.as_deref())
         );
     }
     Ok(())
@@ -855,7 +870,10 @@ async fn faucet(opts: &FaucetOpts) -> Result<()> {
         .any(|send| send.send_commit_id == drip_id)
     {
         if std::time::Instant::now() >= deadline {
-            bail!("the drip {drip_id} is sequenced but not yet listed for the wallet; run `modal wallet recv` later");
+            bail!(
+                "the drip {drip_id} is sequenced but not yet listed for the wallet; run `{}` later",
+                recv_hint(opts.wallet.dir.as_deref())
+            );
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
@@ -931,5 +949,20 @@ async fn await_sequenced(
             );
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+}
+
+#[cfg(test)]
+mod recv_hint_tests {
+    use super::recv_hint;
+    use std::path::Path;
+
+    #[test]
+    fn uses_selected_wallet_and_quotes_shell_metacharacters() {
+        assert_eq!(recv_hint(None), "modal wallet recv");
+        assert_eq!(
+            recv_hint(Some(Path::new("my wallet's $(other)"))),
+            "modal wallet recv --dir 'my wallet'\\''s $(other)'"
+        );
     }
 }
