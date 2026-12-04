@@ -1,6 +1,15 @@
 # Network Partition and Recovery Example
 
-This example demonstrates how the Modality network handles network partitions and recovers from sequencer failures, showcasing Byzantine Fault Tolerance (BFT) resilience properties.
+This proposed example explores sequencer partitions and recovery. It is not currently a valid four-member consensus test (see fixture status below).
+
+## Current fixture status
+
+The checked-in `devnet3` network names **three** sequencers, and there is no
+`node4` committee template. Starting another process does not add a voting
+member. The numbered runners therefore **skip** this scenario (exit 77) until
+a real four-member fixture is supplied; the existing process checks do not
+prove the consensus-progress or safety claims below. Do not cite this example
+as evidence of four-sequencer fault tolerance.
 
 ## Overview
 
