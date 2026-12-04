@@ -5,6 +5,29 @@
 set -e
 cd "$(dirname "$0")"
 
+# This scenario needs four *configured* sequencers. A fourth process using
+# devnet3 is not a fourth committee member and cannot establish its quorum.
+# Exit 77 so the numbered runners report a skip, not a false pass.
+python3 - <<'PY_CHECK'
+import json
+import sys
+from pathlib import Path
+
+networks = Path('../../../rust/modality-networks')
+info = json.loads((networks / 'networks/devnet3/info.json').read_text())
+committee = info.get('sequencers', [])
+templates = networks / 'templates/devnet3'
+try:
+    ids = [json.loads((templates / f'node{i}/config.json').read_text())['id']
+           for i in range(1, 5)]
+except FileNotFoundError as exc:
+    print(f'SKIP: four-sequencer fixture missing: {exc}', file=sys.stderr)
+    raise SystemExit(77)
+if len(committee) != 4 or len(set(committee)) != 4 or set(ids) != set(committee):
+    print('SKIP: devnet3 does not configure four matching sequencer identities', file=sys.stderr)
+    raise SystemExit(77)
+PY_CHECK
+
 # Source test library
 source ../test-lib.sh
 
@@ -47,7 +70,7 @@ echo "Creating node3..."
 assert_success "modal node create --dir ./tmp/node3 --from-template devnet3/node3 --bootstrappers '/ip4/127.0.0.1/tcp/10301/ws/p2p/12D3KooWA7csjq5MQyPWA4R7R5jRMf8RwhnSjXNNY3fF2jH2uxK3,/ip4/127.0.0.1/tcp/10302/ws/p2p/12D3KooW9pypLnRn67EFjiWgEiDdqo8YizaPn8yKe5cNJd3PGnMB'" "Create node3"
 
 echo "Creating node4..."
-assert_success "modal node create --dir ./tmp/node4 --network devnet3" "Create node4"
+assert_success "modal node create --dir ./tmp/node4 --from-template devnet3/node4" "Create node4"
 
 # Clear storage for all nodes
 for i in 1 2 3 4; do

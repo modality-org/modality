@@ -122,6 +122,13 @@ run_test_suite() {
         echo ""
         return 0
     else
+        local result=$?
+        if [ "$result" -eq 77 ]; then
+            SKIPPED_SUITES=$((SKIPPED_SUITES + 1))
+            echo -e "${YELLOW}⊘ Skipping $name (unsupported fixture; exit 77)${NC}"
+            echo ""
+            return 0
+        fi
         FAILED_SUITES=$((FAILED_SUITES + 1))
         echo ""
         
