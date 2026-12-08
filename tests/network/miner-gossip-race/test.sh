@@ -83,11 +83,12 @@ PIDS=()
 # Test 5: Copy genesis storage to miner2 (shared starting point)
 echo ""
 echo "Test 5: Copying genesis storage to miner2..."
-assert_file_exists "./tmp/miner1/storage" "Miner1 storage should exist"
+assert_file_exists "./tmp/miner1/data" "Miner1 datastore should exist"
 
 # Copy the genesis storage to miner2 so both start from same point
-cp -r ./tmp/miner1/storage ./tmp/miner2/ >> "$CURRENT_LOG" 2>&1
-assert_file_exists "./tmp/miner2/storage" "Miner2 should have copied storage"
+rm -rf ./tmp/miner2/data
+cp -r ./tmp/miner1/data ./tmp/miner2/ >> "$CURRENT_LOG" 2>&1
+assert_file_exists "./tmp/miner2/data" "Miner2 should have copied datastore"
 
 echo "  ✓ Both miners now have identical genesis block" >> "$CURRENT_LOG"
 
@@ -239,7 +240,19 @@ MINER1_TOTAL=$((MINER1_GENESIS_BLOCKS + MINER1_BLOCKS))
 echo "  Miner1 blocks: $MINER1_TOTAL (genesis: $MINER1_GENESIS_BLOCKS, after restart: $MINER1_BLOCKS)" >> "$CURRENT_LOG"
 
 # Check miner2 block count
-MINER2_BLOCKS=$(modal node inspect --dir ./tmp/miner2 2>&1 | grep "Total Blocks:" | sed -E 's/.*Total Blocks: ([0-9]+).*/\1/' || echo "0")
+# Inspect explicitly: a failed command or missing field must not become a zero count.
+if ! MINER1_INSPECT=$(modal node inspect --dir ./tmp/miner1 2>&1); then
+    echo "$MINER1_INSPECT" >> "$CURRENT_LOG"
+    test_fail "Miner1 inspection should succeed"
+fi
+if ! MINER2_INSPECT=$(modal node inspect --dir ./tmp/miner2 2>&1); then
+    echo "$MINER2_INSPECT" >> "$CURRENT_LOG"
+    test_fail "Miner2 inspection should succeed"
+fi
+MINER2_BLOCKS=$(sed -nE 's/^Total Blocks: ([0-9]+).*/\1/p' <<< "$MINER2_INSPECT")
+if [[ ! "$MINER2_BLOCKS" =~ ^[0-9]+$ ]]; then
+    test_fail "Miner2 inspection should report a numeric total block count"
+fi
 echo "  Miner2 total blocks in chain: $MINER2_BLOCKS" >> "$CURRENT_LOG"
 
 assert_number "$MINER1_TOTAL" ">=" "2" "Miner1 should have mined at least 2 blocks"
@@ -250,8 +263,11 @@ echo ""
 echo "Test 12: Verifying chain synchronization..."
 
 # Get chain tips from both miners
-MINER1_TIP=$(modal node inspect --dir ./tmp/miner1 2>&1 | grep "Chain Tip:" | sed -E 's/.*Block ([0-9]+).*/\1/' || echo "0")
-MINER2_TIP=$(modal node inspect --dir ./tmp/miner2 2>&1 | grep "Chain Tip:" | sed -E 's/.*Block ([0-9]+).*/\1/' || echo "0")
+MINER1_TIP=$(sed -nE 's/^Chain Tip: Block ([0-9]+).*/\1/p' <<< "$MINER1_INSPECT")
+MINER2_TIP=$(sed -nE 's/^Chain Tip: Block ([0-9]+).*/\1/p' <<< "$MINER2_INSPECT")
+if [[ ! "$MINER1_TIP" =~ ^[0-9]+$ || ! "$MINER2_TIP" =~ ^[0-9]+$ ]]; then
+    test_fail "Both inspections should report numeric canonical chain tips"
+fi
 
 echo "  Miner1 tip: $MINER1_TIP" >> "$CURRENT_LOG"
 echo "  Miner2 tip: $MINER2_TIP" >> "$CURRENT_LOG"
