@@ -20,6 +20,7 @@ SKIPPED_SUITES=0
 
 # Configuration
 RUN_QUICK=${RUN_QUICK:-false}
+RUN_NORMAL=${RUN_NORMAL:-true}
 RUN_SLOW=${RUN_SLOW:-true}
 STOP_ON_FAILURE=${STOP_ON_FAILURE:-false}
 
@@ -28,11 +29,13 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --quick)
             RUN_QUICK=true
+            RUN_NORMAL=false
             RUN_SLOW=false
             shift
             ;;
         --all)
             RUN_QUICK=true
+            RUN_NORMAL=true
             RUN_SLOW=true
             shift
             ;;
@@ -69,6 +72,7 @@ echo "================================"
 echo ""
 echo "Configuration:"
 echo "  Quick tests: $RUN_QUICK"
+echo "  Normal tests: $RUN_NORMAL"
 echo "  Slow tests: $RUN_SLOW"
 echo "  Stop on failure: $STOP_ON_FAILURE"
 echo "  Log directory: ${LOG_DIR:-./tmp/test-logs}"
@@ -99,6 +103,12 @@ run_test_suite() {
         return 0
     fi
     
+    if [ "$category" = "normal" ] && [ "$RUN_NORMAL" = "false" ]; then
+        echo -e "${YELLOW}⊘ Skipping $name (normal tests disabled)${NC}"
+        SKIPPED_SUITES=$((SKIPPED_SUITES + 1))
+        return 0
+    fi
+
     if [ "$category" = "slow" ] && [ "$RUN_SLOW" = "false" ]; then
         echo -e "${YELLOW}⊘ Skipping $name (slow tests disabled)${NC}"
         SKIPPED_SUITES=$((SKIPPED_SUITES + 1))
