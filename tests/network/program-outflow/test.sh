@@ -111,9 +111,14 @@ if modal contract commit --dir "$CONTRACT_DIR" --method send --asset-id drops \
     > ./tmp/local-send.json 2> ./tmp/local-send.err; then
     test_fail "Local commit should refuse a SEND the program did not emit"
 else
+    # A CLI failure alone could be a parse or storage error. Verify that the
+    # missing program provenance is the reason this hand-written SEND failed.
+    if ! grep -Fq "missing +emitted_by(/__programs__/payout.wasm, $PAYOUT_SHA)" ./tmp/local-send.err; then
+        test_fail "Local SEND must fail for missing program provenance"
+    fi
     TESTS_RUN=$((TESTS_RUN + 1))
     TESTS_PASSED=$((TESTS_PASSED + 1))
-    echo -e "  ${GREEN}✓${NC} Local commit refuses the owner's SEND"
+    echo -e "  ${GREEN}✓${NC} Local commit refuses the owner's SEND for missing program provenance"
 fi
 
 HAND_ID=$(python3 - "$CONTRACT_DIR" "$DEST_ID" <<'PY'
@@ -140,6 +145,15 @@ PUSH_BAD=$(modal contract push --dir "$CONTRACT_DIR" --remote "$REMOTE" --remote
 echo "$PUSH_BAD" >> "$CURRENT_LOG"
 expect_log "Failed to process sequenced commit $HAND_ID" \
   "Sequencer should refuse the hand-written SEND" || true
+# The same line must identify a governance rejection, not an unrelated
+# processing failure (missing parent, datastore error, malformed commit, etc.).
+if ! grep -F "Failed to process sequenced commit $HAND_ID" "$SEQUENCER_LOG" | \
+    grep -Fq "missing +emitted_by(/__programs__/payout.wasm, $PAYOUT_SHA)"; then
+    test_fail "Sequencer SEND refusal must cite missing program provenance"
+fi
+TESTS_RUN=$((TESTS_RUN + 1))
+TESTS_PASSED=$((TESTS_PASSED + 1))
+echo -e "  ${GREEN}✓${NC} Sequencer refusal cites missing program provenance"
 
 echo "$MINT_HEAD" > "$CONTRACT_DIR/.contract/HEAD"
 rm -rf "$CONTRACT_DIR/.contract/refs/remotes/origin"
