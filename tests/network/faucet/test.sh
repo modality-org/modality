@@ -131,9 +131,9 @@ check "Her wallet holds 10 tok" wait_balance ./tmp/alice 10
 
 echo ""
 echo "A key drips once..."
-AGAIN=$(modal wallet faucet --dir ./tmp/alice --faucet "$FAUCET_ID" --output json 2>&1 || true)
-echo "$AGAIN" >> "$CURRENT_LOG"
-check "A second claim by her key is refused" grep -q 'has had its drip' <<< "$AGAIN"
+refused "A second claim by her key is refused" \
+    modal wallet faucet --dir ./tmp/alice --faucet "$FAUCET_ID" --output json
+check "The refusal is for a spent drip" grep -q 'has had its drip' ./tmp/refused.out
 ALICE_KEY=$(python3 -c "import json; print(json.load(open('./tmp/alice/.contract/wallet.json'))['key'])")
 modal pull --contract-id "$FAUCET_ID" --remote "$REMOTE" --dir ./tmp/by-hand --output json >> "$CURRENT_LOG" 2>&1
 refused "Her key cannot sign a second drip by hand" \
@@ -149,9 +149,9 @@ echo "$BOB" >> "$CURRENT_LOG"
 check "Bob's claim builds on Alice's" test "$(echo "$BOB" | json 'd["drip"]["amount"]')" = 1000
 check "Bob's wallet holds 10 tok" wait_balance ./tmp/bob 10
 modal wallet create --dir ./tmp/carol --remote "$REMOTE" --output json >> "$CURRENT_LOG" 2>&1
-EMPTY=$(modal wallet faucet --dir ./tmp/carol --faucet "$FAUCET_ID" 2>&1 || true)
-echo "$EMPTY" >> "$CURRENT_LOG"
-check "Carol is told the faucet needs funding" grep -q 'needs funding' <<< "$EMPTY"
+refused "An empty faucet refuses Carol's claim" \
+    modal wallet faucet --dir ./tmp/carol --faucet "$FAUCET_ID"
+check "Carol is told the faucet needs funding" grep -q 'needs funding' ./tmp/refused.out
 
 test_finalize
 exit $?
