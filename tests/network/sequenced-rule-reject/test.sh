@@ -150,9 +150,11 @@ echo ""
 echo "Pull into a clone should not include the rejected commit..."
 mkdir -p "$CLONE_DIR/.contract/commits"
 cp "$CONTRACT_DIR/.contract/config.json" "$CLONE_DIR/.contract/config.json"
-PULL1=$(modal contract pull --dir "$CLONE_DIR" --remote "$REMOTE" --remote-name origin --output json || true)
+PULL1=$(modal contract pull --dir "$CLONE_DIR" --remote "$REMOTE" --remote-name origin --output json)
 echo "$PULL1" >> "$CURRENT_LOG"
 echo "$PULL1" > ./tmp/pull1.json
+assert_file_exists "$CLONE_DIR/.contract/commits/${BOOTSTRAP_HEAD}.json" \
+  "Pull returns the accepted bootstrap commit before checking rejection"
 TESTS_RUN=$((TESTS_RUN + 1))
 if [ ! -f "$CLONE_DIR/.contract/commits/${UNSIGNED_ID}.json" ]; then
     TESTS_PASSED=$((TESTS_PASSED + 1))
@@ -186,7 +188,7 @@ expect_log "Sequenced commit $SIGNED_ID" "Signed commit should be sequenced" || 
 PULL2_DIR="./tmp/clone-after-signed"
 mkdir -p "$PULL2_DIR/.contract/commits"
 cp "$CONTRACT_DIR/.contract/config.json" "$PULL2_DIR/.contract/config.json"
-PULL2=$(modal contract pull --dir "$PULL2_DIR" --remote "$REMOTE" --remote-name origin --output json || true)
+PULL2=$(modal contract pull --dir "$PULL2_DIR" --remote "$REMOTE" --remote-name origin --output json)
 echo "$PULL2" >> "$CURRENT_LOG"
 echo "$PULL2" > ./tmp/pull2.json
 TESTS_RUN=$((TESTS_RUN + 1))
