@@ -108,6 +108,14 @@ else
     TESTS_PASSED=$((TESTS_PASSED + 1))
     echo -e "  ${GREEN}✓${NC} Local commit rejects unsigned invoke"
 fi
+TESTS_RUN=$((TESTS_RUN + 1))
+if grep -Fq "missing +signed_by(/parties/alice.id)" ./tmp/local-unsigned.err; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "  ${GREEN}✓${NC} Local refusal names Alice's missing signature"
+else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "  ${RED}✗${NC} Local refusal does not name Alice's missing signature"
+fi
 
 UNSIGNED_ID=$(python3 - "$CONTRACT_DIR" <<'PY'
 import hashlib, json, pathlib, sys
@@ -134,6 +142,15 @@ PUSH_BAD=$(modal contract push --dir "$CONTRACT_DIR" --remote "$REMOTE" --remote
 echo "$PUSH_BAD" >> "$CURRENT_LOG"
 expect_log "Failed to process sequenced commit $UNSIGNED_ID" \
   "Sequencer should reject the unsigned invoke" || true
+TESTS_RUN=$((TESTS_RUN + 1))
+if grep -F "Failed to process sequenced commit $UNSIGNED_ID" "$SEQUENCER_LOG" | \
+    grep -Fq "missing +signed_by(/parties/alice.id)"; then
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    echo -e "  ${GREEN}✓${NC} Sequencer refusal names Alice's missing signature"
+else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "  ${RED}✗${NC} Sequencer refusal does not name Alice's missing signature"
+fi
 
 echo "$BOOTSTRAP_HEAD" > "$CONTRACT_DIR/.contract/HEAD"
 rm -rf "$CONTRACT_DIR/.contract/refs/remotes/origin"
