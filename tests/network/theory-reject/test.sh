@@ -150,8 +150,8 @@ check "Sequencer and modal contract theory give the same explanation" \
 CLONE_DIR="./tmp/clone"
 mkdir -p "$CLONE_DIR/.contract/commits"
 cp "$CONTRACT_DIR/.contract/config.json" "$CLONE_DIR/.contract/config.json"
-modal contract pull --dir "$CLONE_DIR" --remote "$REMOTE" --remote-name origin --output json \
-  >> "$CURRENT_LOG" 2>&1 || true
+assert_success "modal contract pull --dir $CLONE_DIR --remote $REMOTE --remote-name origin --output json" \
+  "Pull should succeed while excluding the refused commit"
 check "Pull does not return the refused commit" \
   test ! -f "$CLONE_DIR/.contract/commits/${SLIP_ID}.json"
 
@@ -184,8 +184,8 @@ expect_log "Sequenced commit $FIX_ID" "Sequencer sequences the fixed model" || t
 CLONE2_DIR="./tmp/clone-after-fix"
 mkdir -p "$CLONE2_DIR/.contract/commits"
 cp "$CONTRACT_DIR/.contract/config.json" "$CLONE2_DIR/.contract/config.json"
-modal contract pull --dir "$CLONE2_DIR" --remote "$REMOTE" --remote-name origin --output json \
-  >> "$CURRENT_LOG" 2>&1 || true
+assert_success "modal contract pull --dir $CLONE2_DIR --remote $REMOTE --remote-name origin --output json" \
+  "Pull should succeed after the fixed model is sequenced"
 check "Pull returns the fixed model" test -f "$CLONE2_DIR/.contract/commits/${FIX_ID}.json"
 check "Refused commit is still absent" test ! -f "$CLONE2_DIR/.contract/commits/${SLIP_ID}.json"
 
