@@ -63,8 +63,8 @@ for host in node1 node2 node3 node0; do
     ok "$url HTTP 200 $(head -c 180 /tmp/modality-status.json)"
     if [[ "$host" != "node0" ]]; then
       nval=$(python3 -c "import json; print(len(json.load(open('/tmp/modality-status.json')).get('named_validators') or []))" 2>/dev/null || echo 0)
-      dest=$(python3 -c "import json; print(json.load(open('/tmp/modality-status.json')).get('dest_apply_requires_cert'))" 2>/dev/null || echo "")
-      if [[ "$nval" == "3" ]]; then
+      dest=$(python3 -c "import json; print(json.dumps(json.load(open('/tmp/modality-status.json')).get('dest_apply_requires_cert')))" 2>/dev/null || echo "")
+      if [[ "$nval" == "3" && "$dest" == "true" ]]; then
         ok "$host named_validators=$nval dest_apply_requires_cert=$dest"
       else
         bad "$host named_validators=$nval (want 3) dest_apply_requires_cert=$dest"
