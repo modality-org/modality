@@ -21,10 +21,13 @@ echo ""
 # Test 1: Run modality-miner unit tests
 echo "Test 1: Run modality-miner orphan detection unit tests"
 cd "$SCRIPT_DIR/../../../rust/modality-miner"
-if cargo test --features persistence --lib orphan_detection > /dev/null 2>&1; then
-    echo -e "${GREEN}✓${NC} Unit tests passed (5 tests)"
+if UNIT_OUTPUT=$(cargo test --features persistence --lib orphan_detection 2>&1) &&
+   [[ "$UNIT_OUTPUT" =~ test\ result:\ ok\.\ ([1-9][0-9]*)\ passed\;\ 0\ failed\; ]]; then
+    UNIT_COUNT="${BASH_REMATCH[1]}"
+    echo -e "${GREEN}✓${NC} Unit tests passed ($UNIT_COUNT tests)"
 else
-    echo -e "${RED}✗${NC} Unit tests failed"
+    echo "$UNIT_OUTPUT"
+    echo -e "${RED}✗${NC} Unit tests failed or no tests ran"
     exit 1
 fi
 cd "$SCRIPT_DIR"
@@ -53,7 +56,10 @@ echo ""
 # Test 4: Test JSON output
 echo "Test 4: Verify JSON output format"
 JSON_OUTPUT=$(modal chain validate --test fork --json)
-if echo "$JSON_OUTPUT" | jq -e '.summary.passed > 0' > /dev/null 2>&1; then
+if echo "$JSON_OUTPUT" | jq -e '
+    .summary == {total: 1, passed: 1, failed: 0} and
+    (.results | length == 1 and .[0].test == "fork" and .[0].status == "passed")
+' > /dev/null 2>&1; then
     echo -e "${GREEN}✓${NC} JSON output is valid and contains results"
 else
     echo -e "${RED}✗${NC} JSON output is invalid"
@@ -63,7 +69,7 @@ echo ""
 
 # Test 5: Run each individual CLI test
 echo "Test 5: Run each CLI test individually"
-TESTS=("fork" "gap" "missing-parent" "integrity" "promotion")
+TESTS=("fork" "gap" "missing-parent" "integrity" "promotion" "duplicate-canonical")
 for test in "${TESTS[@]}"; do
     if modal chain validate --test "$test" > /dev/null 2>&1; then
         echo -e "  ${GREEN}✓${NC} $test passed"
@@ -87,7 +93,7 @@ echo ""
 # Summary
 echo "=============================================="
 echo -e "${GREEN}✓ All $TEST_NAME tests passed!${NC}"
-echo "  - Unit tests: 5 passed"
-echo "  - CLI tests: 5 passed"
+echo "  - Unit tests: $UNIT_COUNT passed"
+echo "  - Individual CLI tests: ${#TESTS[@]} passed"
 echo "=============================================="
 
