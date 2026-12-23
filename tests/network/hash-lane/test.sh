@@ -7,6 +7,7 @@
 # stable numbered suite.
 
 set -e
+set -o pipefail
 cd "$(dirname "$0")"
 
 source ../test-lib.sh
@@ -117,8 +118,12 @@ check "The node reports the commit anchored" wait_status "$NOTES" "$A_ID" anchor
 CLONE="./tmp/clone"
 mkdir -p "$CLONE/.contract/commits"
 cp "$NOTES/.contract/config.json" "$CLONE/.contract/config.json"
+# An unavailable or failing pull must not masquerade as an empty contract.
 modal contract pull --dir "$CLONE" --remote "$REMOTE" --remote-name origin --output json \
-  >> "$CURRENT_LOG" 2>&1 || true
+  2>> "$CURRENT_LOG" | json_out > ./tmp/hash-only-pull.json
+cat ./tmp/hash-only-pull.json >> "$CURRENT_LOG"
+check "Pull reports no sequenced commits for a hash-only contract" \
+  python3 -c "import json; p=json.load(open('./tmp/hash-only-pull.json')); assert p['status']=='up-to-date' and p['pulled_count']==0"
 check "Pull returns no body for a hash-only commit" test ! -f "$CLONE/.contract/commits/${A_ID}.json"
 
 echo ""
