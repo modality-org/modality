@@ -189,7 +189,9 @@ async fn anchor(
     if let Some(set) = &signer_set {
         if !set
             .signers
-            .contains(&keypair.public_key_as_base58_identity())
+            .contains(&modality_common::peer_id::id_value(
+                &keypair.public_key_as_base58_identity(),
+            ))
         {
             anyhow::bail!(
                 "This contract's hash commitments must be signed by one of its signers ({}); pass --sign",
