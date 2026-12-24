@@ -104,13 +104,21 @@ echo "$REPLAY_JSON" >> "$CURRENT_LOG"
 cat ./tmp/replay.err >> "$CURRENT_LOG" || true
 echo "$REPLAY_JSON" > ./tmp/replay.json
 TESTS_RUN=$((TESTS_RUN + 1))
-if [ "$REPLAY_STATUS" -eq 0 ] && echo "$REPLAY_JSON" | python3 -c "
-import json,sys
-s=sys.stdin.read()
-d=json.loads(s[s.find('{'):])
-assert d.get('ok') is True
-assert d.get('commits_checked',0) >= 2
-"; then
+if [ "$REPLAY_STATUS" -eq 0 ] && python3 - "$CONTRACT_ID" "$BOOTSTRAP_HEAD" "$SIGNED_ID" <<'PYREPORT'
+import json, sys
+from pathlib import Path
+
+contract_id, bootstrap, signed = sys.argv[1:]
+report = json.loads(Path("./tmp/replay.json").read_text())
+artifact = json.loads(Path("./tmp/prefix.json").read_text())
+assert report["ok"] is True and report["errors"] == []
+assert report["contract_id"] == artifact["contract_id"] == contract_id
+assert report["through_commit"] == artifact["through_commit"] == signed
+assert report["prefix_digest"] == artifact["prefix_digest"]
+assert report["commits_checked"] == len(artifact["commits"]) == 3
+assert [commit["commit_id"] for commit in artifact["commits"]][-2:] == [bootstrap, signed]
+PYREPORT
+then
     TESTS_PASSED=$((TESTS_PASSED + 1))
     echo -e "  ${GREEN}✓${NC} Remote replay re-checks the sequenced prefix"
 else
@@ -121,19 +129,29 @@ fi
 
 assert_file_exists ./tmp/prefix.json "Replay should save an artifact"
 
+set +e
 OFFLINE=$(modal contract replay --artifact ./tmp/prefix.json --output json 2>./tmp/offline.err)
+OFFLINE_STATUS=$?
+set -e
 echo "$OFFLINE" >> "$CURRENT_LOG"
+echo "$OFFLINE" > ./tmp/offline.json
+cat ./tmp/offline.err >> "$CURRENT_LOG" || true
 TESTS_RUN=$((TESTS_RUN + 1))
-if echo "$OFFLINE" | python3 -c "
-import json,sys
-s=sys.stdin.read()
-assert json.loads(s[s.find('{'):]).get('ok') is True
-"; then
+if [ "$OFFLINE_STATUS" -eq 0 ] && python3 - <<'PYOFFLINE'
+import json
+from pathlib import Path
+
+remote = json.loads(Path("./tmp/replay.json").read_text())
+offline = json.loads(Path("./tmp/offline.json").read_text())
+assert offline == remote
+assert offline["ok"] is True
+PYOFFLINE
+then
     TESTS_PASSED=$((TESTS_PASSED + 1))
-    echo -e "  ${GREEN}✓${NC} Offline artifact replay passes"
+    echo -e "  ${GREEN}✓${NC} Offline artifact replay matches the remote result"
 else
     TESTS_FAILED=$((TESTS_FAILED + 1))
-    echo -e "  ${RED}✗${NC} Offline artifact replay passes"
+    echo -e "  ${RED}✗${NC} Offline artifact replay matches the remote result"
     echo "$OFFLINE"
 fi
 
@@ -146,14 +164,26 @@ art["prefix_digest"] = "00" * 32
 p.write_text(json.dumps(art))
 PY
 
-if modal contract replay --artifact ./tmp/prefix.json --output json > ./tmp/tampered.json 2> ./tmp/tampered.err; then
-    TESTS_RUN=$((TESTS_RUN + 1))
-    TESTS_FAILED=$((TESTS_FAILED + 1))
-    echo -e "  ${RED}✗${NC} Tampered artifact should fail replay"
-else
-    TESTS_RUN=$((TESTS_RUN + 1))
+set +e
+modal contract replay --artifact ./tmp/prefix.json --output json > ./tmp/tampered.json 2> ./tmp/tampered.err
+TAMPERED_STATUS=$?
+set -e
+cat ./tmp/tampered.json ./tmp/tampered.err >> "$CURRENT_LOG"
+TESTS_RUN=$((TESTS_RUN + 1))
+if [ "$TAMPERED_STATUS" -ne 0 ] && python3 - <<'PYTAMPERED'
+import json
+from pathlib import Path
+
+report = json.loads(Path("./tmp/tampered.json").read_text())
+assert report["ok"] is False
+assert any("prefix_digest mismatch" in error for error in report["errors"])
+PYTAMPERED
+then
     TESTS_PASSED=$((TESTS_PASSED + 1))
-    echo -e "  ${GREEN}✓${NC} Tampered artifact should fail replay"
+    echo -e "  ${GREEN}✓${NC} Tampered artifact fails for a digest mismatch"
+else
+    TESTS_FAILED=$((TESTS_FAILED + 1))
+    echo -e "  ${RED}✗${NC} Tampered artifact fails for a digest mismatch"
 fi
 
 test_finalize
