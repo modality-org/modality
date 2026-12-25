@@ -78,7 +78,7 @@ echo ""
 echo "A bank sends to an address that has no wallet yet..."
 assert_success "modal id create --path ./tmp/alice.mod_passfile" "Should create Alice's key"
 assert_success "modal id create --path ./tmp/mallory.mod_passfile" "Should create Mallory's key"
-ALICE_ID=$(python3 -c "import json; print(json.load(open('./tmp/alice.mod_passfile'))['id'])")
+ALICE_ID=$(modal id get --path ./tmp/alice.mod_passfile)
 modal contract create --dir "$BANK" >> "$CURRENT_LOG"
 BANK_ID=$(modal contract id --dir "$BANK")
 modal contract commit --dir "$BANK" --method create --asset-id tok --quantity 100000 --divisibility 1 --decimals 2 \
@@ -145,6 +145,11 @@ echo "$BOB_RECV" >> "$CURRENT_LOG"
 BOB_RECV_ID=$(echo "$BOB_RECV" | json 'd["received"][0]["commit_id"]')
 expect_log "Sequenced commit $BOB_RECV_ID" "Bob receives it"
 sleep 2
+# A local wallet balance alone cannot prove the sequencer retained Bob's RECV.
+BOB_VIEW="./tmp/bob-network-view"
+assert_success "modal contract pull --contract-id $BOB_ID --remote $REMOTE --dir $BOB_VIEW --output json" \
+    "An independent directory pulls Bob's wallet from the sequencer"
+check "The pulled wallet ends at Bob's RECV" test "$(cat "$BOB_VIEW/.contract/HEAD")" = "$BOB_RECV_ID"
 check "Bob holds 1 tok" test "$(modal wallet balance --output json 2>>"$CURRENT_LOG" | json 'd["holdings"][0]["amount"]')" = "1"
 check "Alice holds 1.5 tok" test "$(modal wallet balance --dir "$ALICE" --output json 2>>"$CURRENT_LOG" | json 'd["holdings"][0]["amount"]')" = "1.5"
 
