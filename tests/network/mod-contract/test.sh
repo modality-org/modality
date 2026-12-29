@@ -109,13 +109,26 @@ config["status_port"] = 18741
 (node / "config.json").write_text(json.dumps(config, indent=2) + "\n")
 PY
 }
+# An expected startup error is not enough: the node must also exit.
+wait_for_process_exit() {
+    local pid="$1"
+    local state
+    for _ in {1..10}; do
+        state=$(ps -o stat= -p "$pid" 2>/dev/null) || return 0
+        [[ "$state" == Z* ]] && return 0
+        sleep 1
+    done
+    return 1
+}
 # refused <name> <network edit> <log pattern> <desc>: a node on that network
-# does not start, and says why.
+# reports the reason and stops instead of continuing to serve an invalid genesis.
 refused() {
     network "./tmp/$1.json" "$2"
     node_on "./tmp/$1.json"
-    test_start_process "cd $NODE_DIR && modal node run-sequencer" "$1" >/dev/null
-    check "$4" test_wait_for_log "$LOG_DIR/${CURRENT_TEST}_$1.log" "$3" 60
+    local pid
+    pid=$(test_start_process "cd $NODE_DIR && modal node run-sequencer" "$1")
+    check "$4: rejection is reported" test_wait_for_log "$LOG_DIR/${CURRENT_TEST}_$1.log" "$3" 60
+    check "$4: node exits" wait_for_process_exit "$pid"
     test_cleanup
     sleep 1
 }
